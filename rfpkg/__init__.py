@@ -10,17 +10,19 @@
 # option) any later version.  See http://www.gnu.org/copyleft/gpl.html for
 # the full text of the license.
 
-import pyrpkg
 import os
-import git
 import re
-import urllib
+import urllib.parse
 
+import git
+import pyrpkg
 import rpmfusion_cert
 
+# doc/rfpkg_man_page.py uses the 'cli' import
 from . import cli
-from .lookaside import RPMFusionLookasideCache
 from pyrpkg.utils import cached_property
+
+from .lookaside import RPMFusionLookasideCache
 
 
 class Commands(pyrpkg.Commands):
@@ -228,7 +230,7 @@ class Commands(pyrpkg.Commands):
         # We may not have Fedoras.  Find out what rawhide target does.
         try:
             rawhidetarget = self.anon_kojisession.getBuildTarget('rawhide-free')
-        except:
+        except Exception:
             # We couldn't hit Koji. Continue, because rfpkg may work offline.
             self.log.debug('Unable to query Koji to find rawhide target. Continue offline.')
         else:
@@ -244,7 +246,7 @@ class Commands(pyrpkg.Commands):
         # Find the repo refs
         for ref in self.repo.refs:
             # Only find the remote refs
-            if type(ref) == git.RemoteReference:
+            if isinstance(ref, git.RemoteReference):
                 # Search for branch name by splitting off the remote
                 # part of the ref name and returning the rest.  This may
                 # fail if somebody names a remote with / in the name...
@@ -255,7 +257,7 @@ class Commands(pyrpkg.Commands):
             # Sort the list
             fedoras.sort()
             # Start with the last item, strip the f, add 1, return it.
-            return(int(fedoras[-1].strip('f')) + 1)
+            return int(fedoras[-1].strip('f')) + 1
         else:
             raise pyrpkg.rpkgError('Unable to find rawhide target')
 

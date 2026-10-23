@@ -98,7 +98,7 @@ class Commands(pyrpkg.Commands):
                     parts = urllib.parse.urlparse(self.push_url)
 
                     path_parts = [p for p in parts.path.split("/") if p]
-                    if len(path_parts) == 2:
+                    if len(path_parts) >= 2:
                         self._ns = path_parts[-2]
             else:
                 self.log.info("Could not find ns, distgit is not namespaced")

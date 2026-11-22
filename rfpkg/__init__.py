@@ -32,26 +32,6 @@ class Commands(pyrpkg.Commands):
 
         super(Commands, self).__init__(*args, **kwargs)
 
-        # New data
-        self.secondary_arch = {
-            'ppc': [
-                'apmud',
-                'libbsr',
-                'librtas',
-                'libservicelog',
-                'libvpd',
-                'lsvpd',
-                'powerpc-utils',
-                'powerpc-utils-papr',
-                'powerpc-utils-python',
-                'ppc64-diag',
-                'ppc64-utils',
-                'servicelog',
-                'yaboot',
-            ], 'arm': ['xorg-x11-drv-omapfb'],
-               's390': ['s390utils', 'openssl-ibmca', 'libica', 'libzfcphbaapi']
-        }
-
         self._cert_file = None
         self._ca_cert = None
 

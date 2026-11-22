@@ -197,16 +197,16 @@ class Commands(pyrpkg.Commands):
         if extra_rpmdefines:
             self._rpmdefines.extend(extra_rpmdefines)
 
-    def load_target(self):
-        """This creates the target attribute based on branch merge"""
-
+    def build_target(self, release):
         self.load_nameverrel()
-        if self.branch_merge == 'master':
-            self._target = 'rawhide-%s' % self.ns
+        target_suffix = ""
+        if self._package_name_spec in self.multilib_pkgs and not release.startswith("el") and self.ns in ['free', 'nonfree']:
+            target_suffix = "-multilibs"
+
+        if release == 'master':
+            return 'rawhide-%s%s' % (self.ns, target_suffix)
         else:
-            self._target = '%s-%s' % ( self.branch_merge , self.ns)
-        if self._package_name_spec in self.multilib_pkgs and not self.branch_merge.startswith("el") and self.ns in ['free', 'nonfree']:
-            self._target += "-multilibs"
+            return '%s-%s%s' % (release , self.ns, target_suffix)
 
     def default_branch_merge(self):
         return "master"

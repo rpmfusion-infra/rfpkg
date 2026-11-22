@@ -19,7 +19,7 @@ import pyrpkg
 import rpmfusion_cert
 
 # doc/rfpkg_man_page.py uses the 'cli' import
-from . import cli
+from . import cli  # noqa
 from pyrpkg.utils import cached_property
 
 from .lookaside import RPMFusionLookasideCache
@@ -52,7 +52,6 @@ class Commands(pyrpkg.Commands):
                's390': ['s390utils', 'openssl-ibmca', 'libica', 'libzfcphbaapi']
         }
 
-        # New properties
         self._cert_file = None
         self._ca_cert = None
 
@@ -62,7 +61,6 @@ class Commands(pyrpkg.Commands):
         self.hashtype = 'sha512'
 
 
-    # Add new properties
     def load_user(self):
         """This sets the user attribute, based on the RPM Fusion SSL cert."""
         try:
@@ -127,32 +125,26 @@ class Commands(pyrpkg.Commands):
             client_cert=self._cert_file, ca_cert=self._ca_cert, namespace=self.ns,
             attempts=self.lookaside_attempts, delay=self.lookaside_delay)
 
-    # Overloaded property loaders
-    def load_rpmdefines(self):
-        """Populate rpmdefines based on branch data"""
-
-        # Determine runtime environment
-        self._runtime_disttag = self._determine_runtime_env()
-
+    def _load_rpmdefines_branch(self, branch, extra_rpmdefines):
         # We only match the top level branch name exactly.
-        # Anything else is too dangerous and --release should be used
+        # Anything else is too dangerous and --dist should be used
         # This regex works until after Fedora 99.
-        if re.match(r'f\d\d$', self.branch_merge):
-            self._distval = self.branch_merge.split('f')[1]
+        if re.match(r'f\d\d$', branch):
+            self._distval = branch.split('f')[1]
             self._distvar = 'fedora'
             self._disttag = 'fc%s' % self._distval
             self.mockconfig = 'fedora+rpmfusion_%s-%s-%s' % (self.ns, self._distval, self.localarch)
             self.override = 'f%s-%s-override' % (self._distval, self.ns)
             self._distunset = 'rhel'
         # Works until RHEL 99
-        elif re.match(r'el\d{1,2}$', self.branch_merge):
-            self._distval = self.branch_merge.split('el')[1]
+        elif re.match(r'el\d{1,2}$', branch):
+            self._distval = branch.split('el')[1]
             self._distvar = 'rhel'
             self._disttag = 'el%s' % self._distval
             self.mockconfig = 'epel+rpmfusion_%s-%s-%s' % (self.ns, self._distval, self.localarch)
             self.override = 'epel%s-%s-override' % (self._distval, self.ns)
             self._distunset = 'fedora'
-        elif re.match(r'el\d{2,}\.\d+$', self.branch_merge):
+        elif re.match(r'el\d{2,}\.\d+$', branch):
             major, minor = branch[2:].split('.')
             self._distval = major
             self._distvar = 'rhel'
@@ -160,15 +152,15 @@ class Commands(pyrpkg.Commands):
             self.mockconfig = 'epel+rpmfusion_%-%s.%s-%s' % (self.ns, major, minor, self.localarch)
             self.override = 'epel%s.%s-override' % (major, minor)
             self._distunset = 'fedora'
-        elif re.match(r'el\d+-next$', self.branch_merge):
-            self._distval = re.search(r'\d+', self.branch_merge).group(0)
+        elif re.match(r'el\d+-next$', branch):
+            self._distval = re.search(r'\d+', branch).group(0)
             self._distvar = 'rhel'
             self._disttag = 'el%s.next' % self._distval
             self.mockconfig = 'epel-next+rpmfusion_%s-%s-%s' % (self.ns, self._distval, self.localarch)
             self.override = 'epel%s-next-%s-override' % (self._distval, self.ns)
             self._distunset = 'fedora'
         # master
-        elif re.match(r'master$', self.branch_merge):
+        elif re.match(r'master$', branch):
             self._distval = self._findmasterbranch()
             self._distvar = 'fedora'
             self._disttag = 'fc%s' % self._distval
@@ -178,27 +170,52 @@ class Commands(pyrpkg.Commands):
         # If we don't match one of the above, punt
         else:
             if self.dist:
+                msg = 'Invalid release \'%s\'.' % branch
+                raise pyrpkg.rpkgError(msg)
+            else:
+                return False
+        return True
+
+    # Overloaded property loaders
+    def load_rpmdefines(self):
+        """Populate rpmdefines based on branch data"""
+
+        # Determine runtime environment
+        self._runtime_disttag = self._determine_runtime_env()
+
+        extra_rpmdefines = []
+
+        if not self._load_rpmdefines_branch(self.branch_merge, extra_rpmdefines):
+            # If we don't match one of the above, punt
+            if self.dist:
                 msg = 'Invalid release \'%s\'.' % self.branch_merge
             else:
                 msg = ('Could not find release from branch name \'%s\'. '
                        'Please specify with --release.' % self.branch_merge)
             raise pyrpkg.rpkgError(msg)
-        self._rpmdefines = ['--define', '_sourcedir %s' % self.path,
-                            '--define', '_specdir %s' % self.path,
-                            '--define', '_builddir %s' % self.path,
-                            '--define', '_srcrpmdir %s' % self.path,
-                            '--define', '_rpmdir %s' % self.path,
-                            '--define', 'dist .%s' % self._disttag,
-                            '--define', '%s %s' % (self._distvar,
-                                                   self._distval),
-                            '--eval', '%%undefine %s' % self._distunset,
-                            '--define', '%s 1' % self._disttag]
+
+        self._rpmdefines = ["--define", "_sourcedir %s" % self.layout.sourcedir,
+                            "--define", "_specdir %s" % self.layout.specdir,
+                            "--define", "_builddir %s" % self.layout.builddir,
+                            "--define", "_srcrpmdir %s" % self.layout.srcrpmdir,
+                            "--define", "_rpmdir %s" % self.layout.rpmdir,
+                            "--define", "_rpmfilename %s" % self.layout.rpmfilename,
+                            "--define", "dist %%{?distprefix}.%s" % self._disttag,
+                            "--define", "%s %s" % (self._distvar, self._distval),
+                            "--eval", "%%undefine %s" % self._distunset,
+                            "--define", "%s 1" % self._disttag.replace(".", "_")]
+        # print (f'_rpmdefines_rpmdefines {self._rpmdefines}')
+        # TODO: consider removing macro "%s 1; it has unknown/dubious functionality"
+
+        # If the runtime is known, and is different from
+        # the target, we need to unset the _runtime_disttag
         if self._runtime_disttag:
             if self._disttag != self._runtime_disttag:
-                # This means that the runtime is known, and is different from
-                # the target, so we need to unset the _runtime_disttag
                 self._rpmdefines.extend(['--eval', '%%undefine %s' %
                                         self._runtime_disttag])
+
+        if extra_rpmdefines:
+            self._rpmdefines.extend(extra_rpmdefines)
 
     def load_target(self):
         """This creates the target attribute based on branch merge"""
@@ -218,7 +235,6 @@ class Commands(pyrpkg.Commands):
         """ get the '26' part of 'f26-foo' string """
         return dest_tag.split('-')[0].replace('f', '')
 
-    # New functionality
     def _findmasterbranch(self):
         """Find the right "rpmfusion" for master"""
 
